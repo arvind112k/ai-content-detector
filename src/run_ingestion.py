@@ -1,12 +1,8 @@
-from data_ingestion import DataIngestion   # import ingestion class
-
+from src.data_ingestion import DataIngestion
+from src.settings import Settings
 
 if __name__ == "__main__":
-
-    ingestion = DataIngestion(
-        data_path="data/raw/ai_human_dataset.csv"
-    )
-
+    settings = Settings.from_yaml()
+    ingestion = DataIngestion(data_path=str(settings.dataset_path))
     df = ingestion.run_pipeline()
-
     print(df.head())

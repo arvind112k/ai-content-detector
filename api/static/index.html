@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI vs Human Content Detector</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --ai: #f43f5e;
+      --human: #10b981;
+      --accent: #6366f1;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 960px;
+      margin: 2rem auto;
+      padding: 0 1.25rem;
+    }
+    h1 { margin: 0 0 0.25rem; font-size: 1.75rem; }
+    .subtitle { color: var(--muted); margin-bottom: 1.5rem; font-size: 0.95rem; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+    textarea {
+      width: 100%;
+      min-height: 180px;
+      background: #0b1220;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.85rem;
+      font-size: 0.95rem;
+      resize: vertical;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+      margin-top: 0.85rem;
+    }
+    select, input[type="file"] {
+      background: #0b1220;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.5rem 0.75rem;
+      font-size: 0.9rem;
+    }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 0.6rem 1.2rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .badge {
+      display: inline-block;
+      padding: 0.25rem 0.75rem;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.9rem;
+    }
+    .badge.ai { background: rgba(244, 63, 94, 0.2); color: #fda4af; }
+    .badge.human { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+    .bar-wrap {
+      height: 12px;
+      background: #0b1220;
+      border-radius: 999px;
+      overflow: hidden;
+      display: flex;
+      margin: 0.75rem 0;
+    }
+    .bar-ai { background: var(--ai); }
+    .bar-human { background: var(--human); }
+    .warn {
+      background: rgba(245, 158, 11, 0.15);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      color: #fcd34d;
+      padding: 0.5rem 0.75rem;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      margin-top: 0.5rem;
+    }
+    .sent {
+      display: inline;
+      padding: 2px 4px;
+      border-radius: 4px;
+      margin-right: 4px;
+    }
+    .shap-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      padding: 0.25rem 0;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.5);
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>AI vs Human Content Detector</h1>
+    <p class="subtitle">Paste text or upload a <code>.txt</code> / <code>.pdf</code> file to inspect calibrated probabilities, sentence highlights, and SHAP feature explanations.</p>
+
+    <div class="card">
+      <textarea id="textInput" placeholder="Paste article, essay, or paragraph here..."></textarea>
+      <div class="controls">
+        <select id="modelSelect">
+          <option value="transformer">DeBERTa-v3 RAID + Perplexity (Recommended)</option>
+          <option value="baseline">Baseline (TF-IDF + LightGBM)</option>
+          <option value="modern">Modern (MiniLM Embeddings + Stylometrics)</option>
+        </select>
+        <input type="file" id="fileInput" accept=".txt,.pdf" />
+        <button id="analyzeBtn">Analyze Text</button>
+      </div>
+    </div>
+
+    <div id="resultCard" class="card hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <div>
+          <span id="labelBadge" class="badge"></span>
+          <span id="confidenceText" style="margin-left:0.5rem; font-weight:600;"></span>
+        </div>
+        <span id="metaText" style="color:var(--muted); font-size:0.85rem;"></span>
+      </div>
+      <div class="bar-wrap">
+        <div id="barAi" class="bar-ai" style="width:50%"></div>
+        <div id="barHuman" class="bar-human" style="width:50%"></div>
+      </div>
+      <div style="display:flex; justify-content:space-between; font-size:0.85rem; color:var(--muted);">
+        <span id="aiProbLabel"></span>
+        <span id="humanProbLabel"></span>
+      </div>
+      <div id="warningsBox"></div>
+    </div>
+
+    <div id="highlightsCard" class="card hidden">
+      <h3 style="margin-top:0;">Sentence-Level AI Likelihood</h3>
+      <div id="highlightsBox"></div>
+    </div>
+
+    <div id="llmCard" class="card hidden">
+      <h3 style="margin-top:0;">LLM Perplexity & Token Predictability (distilgpt2)</h3>
+      <div id="llmBox"></div>
+    </div>
+
+    <div id="shapCard" class="card hidden">
+      <h3 style="margin-top:0;">Top SHAP Feature Contributions</h3>
+      <div id="shapBox"></div>
+    </div>
+  </div>
+
+  <script>
+    const analyzeBtn = document.getElementById("analyzeBtn");
+    const textInput = document.getElementById("textInput");
+    const fileInput = document.getElementById("fileInput");
+    const modelSelect = document.getElementById("modelSelect");
+
+    async function loadHealth() {
+      try {
+        const res = await fetch("/health");
+        const data = await res.json();
+        const modernOpt = modelSelect.querySelector('option[value="modern"]');
+        if (!data.available_models.includes("modern")) {
+          modernOpt.disabled = true;
+          modernOpt.textContent = "Modern (not trained yet)";
+        }
+      } catch (_) {}
+    }
+    loadHealth();
+
+    function renderResult(data) {
+      document.getElementById("resultCard").classList.remove("hidden");
+      const badge = document.getElementById("labelBadge");
+      badge.textContent = data.label;
+      badge.className = "badge " + (data.label === "AI" ? "ai" : "human");
+      document.getElementById("confidenceText").textContent = `${(data.confidence * 100).toFixed(1)}% confidence`;
+      document.getElementById("metaText").textContent = `${data.model_used} · ${data.chunks_analyzed} chunk(s)`;
+
+      const aiPct = (data.ai_probability * 100).toFixed(1);
+      const huPct = (data.human_probability * 100).toFixed(1);
+      document.getElementById("barAi").style.width = `${aiPct}%`;
+      document.getElementById("barHuman").style.width = `${huPct}%`;
+      document.getElementById("aiProbLabel").textContent = `AI: ${aiPct}%`;
+      document.getElementById("humanProbLabel").textContent = `Human: ${huPct}%`;
+
+      const warningsBox = document.getElementById("warningsBox");
+      warningsBox.innerHTML = (data.warnings || []).map(w => `<div class="warn">${w}</div>`).join("");
+
+      const hlBox = document.getElementById("highlightsBox");
+      if (data.sentence_highlights && data.sentence_highlights.length) {
+        document.getElementById("highlightsCard").classList.remove("hidden");
+        hlBox.innerHTML = data.sentence_highlights.map(s => {
+          const alpha = (0.12 + s.ai_probability * 0.35).toFixed(2);
+          const color = s.label === "AI" ? `rgba(244,63,94,${alpha})` : `rgba(16,185,129,${alpha})`;
+          return `<span class="sent" style="background:${color}" title="AI prob: ${(s.ai_probability * 100).toFixed(1)}%">${s.text}</span>`;
+        }).join(" ");
+      } else {
+        document.getElementById("highlightsCard").classList.add("hidden");
+      }
+
+      const shapBox = document.getElementById("shapBox");
+      if (data.llm_metrics) {
+        document.getElementById("llmCard").classList.remove("hidden");
+        const m = data.llm_metrics;
+        document.getElementById("llmBox").innerHTML = `
+          <div class="shap-row"><span>Perplexity (lower = more AI-like)</span><strong>${m.perplexity}</strong></div>
+          <div class="shap-row"><span>Top-10 Token Ratio</span><strong>${(m.top10_ratio * 100).toFixed(1)}%</strong></div>
+          <div class="shap-row"><span>Top-100 Token Ratio</span><strong>${(m.top100_ratio * 100).toFixed(1)}%</strong></div>
+          <div class="shap-row"><span>Sentence Perplexity Burstiness</span><strong>${m.ppl_burstiness}</strong></div>
+        `;
+      } else {
+        document.getElementById("llmCard").classList.add("hidden");
+      }
+
+      if (data.explanations && data.explanations.length) {
+        document.getElementById("shapCard").classList.remove("hidden");
+        shapBox.innerHTML = data.explanations.map(e => {
+          const cls = e.direction === "AI" ? "ai" : "human";
+          return `<div class="shap-row"><span><code>${e.feature}</code></span><span class="badge ${cls}">${e.direction} (${e.shap_value > 0 ? "+" : ""}${e.shap_value.toFixed(4)})</span></div>`;
+        }).join("");
+      } else {
+        document.getElementById("shapCard").classList.add("hidden");
+      }
+    }
+
+    analyzeBtn.addEventListener("click", async () => {
+      analyzeBtn.disabled = true;
+      try {
+        let res;
+        if (fileInput.files.length > 0) {
+          const form = new FormData();
+          form.append("file", fileInput.files[0]);
+          form.append("model", modelSelect.value);
+          form.append("explain", "true");
+          res = await fetch("/predict/file", { method: "POST", body: form });
+        } else {
+          res = await fetch("/predict", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: textInput.value, model: modelSelect.value, explain: true }),
+          });
+        }
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Request failed");
+        renderResult(data);
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        analyzeBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

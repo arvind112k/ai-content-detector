@@ -1,36 +1,28 @@
+import os
+
 import pandas as pd
 
-from data_preprocessing import TextPreprocessor
+from src.data_preprocessing import TextPreprocessor
+from src.settings import Settings
 
 
-def run_preprocessing():
+def run_preprocessing(config_path: str = "configs/config.yaml") -> pd.DataFrame:
+    settings = Settings.from_yaml(config_path)
 
-    # load processed dataset
-    df = pd.read_csv("data/processed/processed_data.csv")
+    df = pd.read_csv(settings.processed_path)
+    df["text"] = df["text"].fillna("")
 
     preprocessor = TextPreprocessor()
-
     print("Starting Text Preprocessing...")
-
-    df["clean_text"] = df["text"].apply(
-        preprocessor.preprocess
-    )
-
+    df["clean_text"] = df["text"].apply(preprocessor.preprocess)
     print("Preprocessing Completed")
 
-    # save dataset
-    df.to_csv(
-        "data/processed/cleaned_data.csv",
-        index=False
-    )
-
-    print("Cleaned dataset saved")
-
+    os.makedirs(settings.cleaned_path.parent, exist_ok=True)
+    df.to_csv(settings.cleaned_path, index=False)
+    print(f"Cleaned dataset saved to {settings.cleaned_path}")
     return df
 
 
 if __name__ == "__main__":
-
     df = run_preprocessing()
-
     print(df.head())

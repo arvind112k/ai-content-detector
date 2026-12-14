@@ -1,13 +1,24 @@
-import re   # regex operations
-import nltk
+import re  # regex operations
 
-from nltk.corpus import stopwords   # stopword list
-from nltk.stem import WordNetLemmatizer   # lemmatization
+import nltk
+from nltk.corpus import stopwords  # stopword list
+from nltk.stem import WordNetLemmatizer  # lemmatization
+
+
+def _ensure_nltk_resource(resource_paths: tuple[str, ...], download_name: str) -> None:
+    for resource_path in resource_paths:
+        try:
+            nltk.data.find(resource_path)
+            return
+        except LookupError:
+            continue
+    nltk.download(download_name, quiet=True)
 
 
 class TextPreprocessor:
-
     def __init__(self):
+        _ensure_nltk_resource(("corpora/stopwords", "corpora/stopwords.zip"), "stopwords")
+        _ensure_nltk_resource(("corpora/wordnet", "corpora/wordnet.zip"), "wordnet")
 
         # English stopwords
         self.stop_words = set(stopwords.words("english"))
@@ -15,8 +26,9 @@ class TextPreprocessor:
         # lemmatizer
         self.lemmatizer = WordNetLemmatizer()
 
-
     def clean_text(self, text):
+        if not isinstance(text, str):
+            text = "" if text is None else str(text)
 
         # convert to lowercase
         text = text.lower()
@@ -32,29 +44,21 @@ class TextPreprocessor:
 
         return text
 
-
     def remove_stopwords(self, text):
 
         words = text.split()
 
-        filtered_words = [
-            word for word in words if word not in self.stop_words
-        ]
+        filtered_words = [word for word in words if word not in self.stop_words]
 
         return " ".join(filtered_words)
-
 
     def lemmatize_text(self, text):
 
         words = text.split()
 
-        lemmatized_words = [
-            self.lemmatizer.lemmatize(word)
-            for word in words
-        ]
+        lemmatized_words = [self.lemmatizer.lemmatize(word) for word in words]
 
         return " ".join(lemmatized_words)
-
 
     def preprocess(self, text):
 

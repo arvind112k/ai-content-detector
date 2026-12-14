@@ -1,11 +1,25 @@
-dataset_path: D:\Group Project\ai-content-detector\data\raw\ai_human_detection_v1.csv
+dataset_path: data/raw/hc3_balanced.csv
+processed_path: data/processed/processed_data.csv
+cleaned_path: data/processed/cleaned_data.csv
+
+artifacts:
+  models_dir: models
+  model_path: models/lgbm_model.joblib
+  vectorizer_path: models/tfidf_vectorizer.joblib
+  modern_model_path: models/modern_calibrated_model.joblib
+  modern_scaler_path: models/modern_stylometric_scaler.joblib
+  metrics_path: reports/evaluation_metrics.json
+  benchmark_path: reports/benchmark_metrics.json
 
 model:
   type: lightgbm
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  transformer_detector: desklib/ai-text-detector-v1.01
+  perplexity_model: distilgpt2
 
 tfidf:
   max_features: 10000
-  ngram_range: [1,2]
+  ngram_range: [1, 2]
 
 train:
   test_size: 0.2
